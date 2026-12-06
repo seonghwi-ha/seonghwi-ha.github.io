@@ -1,0 +1,32 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><title>트랜잭션 격리 수준 · 하성휘 개발 노트</title><link rel="stylesheet" href="../assets/style.css"></head><body>
+<header class="top"><div class="wrap"><a class="logo" href="../">하성휘 개발 노트</a><nav><a href="../#posts">글</a><a href="../#projects">프로젝트</a><a href="https://github.com/seonghwi-ha">GitHub</a></nav></div></header>
+<section class="hero"><div class="wrap"><div class="cat">개발 공부 / Database</div><h1>트랜잭션 격리 수준과<br>"동시에 두 번 승인되는" 문제</h1></div></section>
+<main class="wrap">
+<h2>1. 트랜잭션과 ACID</h2>
+<ul class="b"><li>트랜잭션은 "모두 성공하거나 모두 취소되는" 작업 묶음</li><li><b>A</b>tomicity 원자성 · <b>C</b>onsistency 일관성 · <b>I</b>solation 격리성 · <b>D</b>urability 지속성</li><li>이 중 <b>격리성</b>이 "동시에 실행되는 트랜잭션끼리 서로를 얼마나 볼 수 있는가"를 정함</li></ul>
+<h2>2. 격리 수준별로 생길 수 있는 문제</h2>
+<table><tr><th>격리 수준</th><th>Dirty Read</th><th>Non-Repeatable Read</th><th>Phantom Read</th></tr>
+<tr><td>READ UNCOMMITTED</td><td>O</td><td>O</td><td>O</td></tr>
+<tr><td><b>READ COMMITTED</b> (PostgreSQL 기본)</td><td>X</td><td>O</td><td>O</td></tr>
+<tr><td>REPEATABLE READ</td><td>X</td><td>X</td><td>O (PostgreSQL은 X)</td></tr>
+<tr><td>SERIALIZABLE</td><td>X</td><td>X</td><td>X</td></tr></table>
+<h2>3. 프로젝트에 적용해 보기</h2>
+<ul class="b"><li>기본값(READ COMMITTED)에서는 "상태 확인"과 "변경"이 따로 실행되면, 두 요청이 동시에 확인을 통과할 수 있음</li></ul>
+<pre><code>// 수정 전: 확인과 변경 사이에 틈이 있음
+if (order.status !== 'PENDING') throw ...   // 두 요청 모두 통과
+await tx.order.update({ data: { status: 'APPROVED' } })
+
+// 수정 후: 조건을 갱신 문장 안에 넣어 한 번에 처리
+const { count } = await tx.order.updateMany({
+  where: { id, status: 'PENDING' },  // 먼저 바꾼 요청만 1건 성공
+  data:  { status: 'APPROVED' },
+})
+if (count === 0) throw new ConflictError()</code></pre>
+<ul class="b"><li>격리 수준을 SERIALIZABLE로 올리는 방법도 있지만, 충돌 시 재시도 처리가 필요하고 비용이 큼 → 이번에는 <b>조건부 갱신</b>을 선택</li></ul>
+<h2>4. 연습문제</h2>
+<div class="card"><h3>Q1. PostgreSQL의 기본 격리 수준은? 그 수준에서 막지 못하는 문제 하나는?</h3><details><summary>답 보기</summary>READ COMMITTED · Non-Repeatable Read</details></div>
+<div class="card"><h3>Q2. 두 관리자가 같은 주문을 동시에 승인할 때, 격리 수준을 올리지 않고 막는 방법은?</h3><details><summary>답 보기</summary>조건부 UPDATE(<code>WHERE status = 'PENDING'</code>) 또는 <code>SELECT … FOR UPDATE</code>로 행 잠금</details></div>
+<div class="card"><h3>Q3. SERIALIZABLE을 쓰면 애플리케이션에서 추가로 처리해야 하는 것은?</h3><details><summary>답 보기</summary>직렬화 실패(serialization failure) 시 트랜잭션 재시도</details></div>
+</main>
+<footer><div class="wrap">© 하성휘 · <a href="https://github.com/seonghwi-ha">github.com/seonghwi-ha</a></div></footer>
+</body></html>
