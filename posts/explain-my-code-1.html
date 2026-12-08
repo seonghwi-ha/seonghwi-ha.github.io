@@ -1,0 +1,63 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><title>내 코드 설명하기 1회차 · 하성휘 개발 노트</title><link rel="stylesheet" href="../assets/style.css"></head><body>
+<header class="top"><div class="wrap"><a class="logo" href="../">하성휘 개발 노트</a><nav><a href="../#posts">글</a><a href="../#projects">프로젝트</a><a href="https://github.com/seonghwi-ha">GitHub</a></nav></div></header>
+<section class="hero"><div class="wrap"><div class="cat">내 코드 설명하기 · 2026.12.08</div><h1>내 코드 설명하기 1회차: 10%에서 시작</h1><p>SNACK 고도화 코드를 보지 않고 설명할 수 있는지 10문제로 점검했습니다.</p></div></section>
+<main class="wrap">
+
+<h2>왜 하는가</h2>
+<ul class="b">
+<li>코드가 동작하는 것과, 내가 그 코드를 설명할 수 있는 것은 다릅니다.</li>
+<li>면접에서는 "왜 이렇게 짰는지"를 묻기 때문에, 내 프로젝트를 스스로 설명할 수 있는지 숫자로 재 보기로 했습니다.</li>
+<li>규칙: 코드를 보지 않고 답하고, 모르면 "모름"으로 적습니다. 설명 가능 2점 / 반쯤 1점 / 모름 0점.</li>
+</ul>
+
+<h2>결과</h2>
+<table>
+<tr><th>회차</th><th>날짜</th><th>점수</th><th>설명 가능 비율</th></tr>
+<tr><td>1회차</td><td>2026.12.08</td><td>2 / 20</td><td><b>10%</b></td></tr>
+<tr><td>2회차</td><td>예정</td><td>-</td><td>-</td></tr>
+</table>
+
+<table>
+<tr><th>영역</th><th>문제</th><th>점수</th></tr>
+<tr><td>구매 승인 (동시성)</td><td>Q1 ~ Q5</td><td>2 / 10</td></tr>
+<tr><td>중복 주문 방지 (멱등성)</td><td>Q6 ~ Q8</td><td>0 / 6</td></tr>
+<tr><td>캐시 · 목록</td><td>Q9 ~ Q10</td><td>0 / 4</td></tr>
+</table>
+<p>동작 결과("0건이면 멈춘다")는 알았지만, 그 동작이 <b>왜</b> 안전한지는 설명하지 못했습니다. 다음 회차 전까지 아래 정리를 기준으로 코드를 다시 읽습니다.</p>
+
+<h2>문제와 정리</h2>
+
+<div class="card"><span class="tag">동시성</span><span class="tag">1점</span><h3>Q1. 승인 쿼리의 조건과, 조건에 맞는 행이 0개일 때</h3><details><summary>정리 보기</summary>조건은 <b>주문 id</b>, <b>우리 회사 주문인지</b>, <b>상태가 PENDING인지</b>입니다. 바뀐 행이 0개면 이미 처리된 주문으로 보고 409 <code>ORDER_ALREADY_PROCESSED</code>를 던집니다.</details></div>
+
+<div class="card"><span class="tag">동시성</span><span class="tag">0점</span><h3>Q2. 예산이 넘치지 않게 하는 쿼리 조건</h3><details><summary>정리 보기</summary><code>spentAmount + 금액 &lt;= startingBudget</code>를 UPDATE의 WHERE에 넣었습니다. 넘치면 아무 행도 바뀌지 않고 409 <code>BUDGET_EXCEEDED</code>를 던집니다. 잔액 확인을 DB가 직접 하는 셈입니다.</details></div>
+
+<div class="card"><span class="tag">동시성</span><span class="tag">1점</span><h3>Q3. 서비스에서 이미 확인하는데 쿼리에서 또 확인하는 이유</h3><details><summary>정리 보기</summary>서비스의 확인은 빨리 거절하고 안내 메시지를 주기 위한 것입니다. 두 관리자가 <b>동시에</b> 확인하면 둘 다 통과할 수 있어서, 최종 판단은 쿼리 조건이 합니다. "자리 있어요?"에 둘 다 "네"를 들어도 의자에는 먼저 앉은 사람만 앉을 수 있는 것과 같습니다.</details></div>
+
+<div class="card"><span class="tag">트랜잭션</span><span class="tag">0점</span><h3>Q4. 승인은 됐는데 예산 차감이 실패하면</h3><details><summary>정리 보기</summary>승인과 예산 차감이 <code>$transaction</code> 하나로 묶여 있어서, 차감이 실패하면 승인까지 롤백되고 주문은 <b>PENDING</b>으로 남습니다. 트랜잭션은 "전부 성공하거나 전부 없던 일로" 만드는 단위입니다.</details></div>
+
+<div class="card"><span class="tag">데드락</span><span class="tag">0점</span><h3>Q5. 구매 수를 올리기 전에 상품을 id 순으로 정렬하는 이유</h3><details><summary>정리 보기</summary>데드락을 막기 위해서입니다. 요청 1이 A→B, 요청 2가 B→A 순서로 잠그면 서로를 기다리며 멈춥니다. 모든 요청이 같은 순서(id 오름차순)로 잠그면 순환 대기가 생기지 않습니다.</details></div>
+
+<div class="card"><span class="tag">멱등성</span><span class="tag">0점</span><h3>Q6. 같은 키 요청 2개가 동시에 와도 하나만 처리되는 이유</h3><details><summary>정리 보기</summary>DB 테이블의 <b>(userId, key) 유니크 제약</b> 덕분입니다. 동시에 저장하려 하면 DB가 하나만 받고, 다른 하나는 <code>P2002</code>(중복) 에러가 납니다. 에러가 난 쪽은 기존 기록을 조회합니다.</details></div>
+
+<div class="card"><span class="tag">멱등성</span><span class="tag">0점</span><h3>Q7. 같은 키로 다시 왔을 때 세 가지 응답</h3><details><summary>정리 보기</summary>
+<table>
+<tr><th>상황</th><th>응답</th></tr>
+<tr><td>첫 요청 처리 끝남</td><td>저장된 첫 응답 + <code>Idempotent-Replayed: true</code></td></tr>
+<tr><td>첫 요청 아직 처리 중</td><td>409 <code>IDEMPOTENCY_IN_PROGRESS</code></td></tr>
+<tr><td>키는 같은데 내용이 다름</td><td>422 <code>IDEMPOTENCY_KEY_REUSED</code> (요청 내용을 해시로 비교)</td></tr>
+</table></details></div>
+
+<div class="card"><span class="tag">멱등성</span><span class="tag">0점</span><h3>Q8. 실패한 요청은 응답을 저장하지 않고 키를 지우는 이유</h3><details><summary>정리 보기</summary>실패한 요청은 주문을 만들지 않았으므로(상태 변화 없음) 키를 남길 이유가 없습니다. 남겨 두면 다시 시도해도 계속 "처리 중"이나 실패만 받게 됩니다. 그래서 성공(2xx)만 저장하고, 실패하거나 연결이 끊기면 키를 풀어 같은 키로 재시도할 수 있게 했습니다.</details></div>
+
+<div class="card"><span class="tag">캐시</span><span class="tag">Redis</span><span class="tag">0점</span><h3>Q9. 상품 목록 캐시 무효화와 TTL 60초</h3><details><summary>정리 보기</summary>캐시를 직접 지우지 않고 회사별 <b>버전 번호</b>를 올립니다. 캐시 키에 버전이 들어 있어서 버전이 오르면 예전 캐시는 더 이상 읽히지 않습니다. TTL을 60초로 짧게 둔 건, Redis 장애로 버전 올리기가 실패해도 옛 목록이 오래 남지 않게 하려는 것입니다. 캐시 대상은 검색어·커서가 없는 첫 페이지뿐입니다.</details></div>
+
+<div class="card"><span class="tag">페이지네이션</span><span class="tag">0점</span><h3>Q10. 커서에 들어가는 정보와 id를 넣은 이유</h3><details><summary>정리 보기</summary><b>정렬 방식 + 마지막 상품의 정렬 값 + 그 상품의 id</b>를 base64url로 감싼 문자열입니다. 정렬 값이 같은 상품이 여러 개면 순서가 애매해져 중복·누락이 생기므로, id로 순서를 확정합니다. 요청한 정렬과 커서의 정렬이 다르면 거부합니다.</details></div>
+
+<h2>다음 회차까지</h2>
+<ul class="b">
+<li>위 정리를 보며 해당 코드 위치를 직접 찾아 읽기: 주문 repository, 멱등성 미들웨어·repository, 상품 캐시·커서</li>
+<li>2회차는 같은 개념을 다른 질문으로 바꿔 다시 점검</li>
+<li>회차별 비율은 이 글의 결과 표에 계속 기록</li>
+</ul>
+
+</main><footer><div class="wrap">© 하성휘 · <a href="https://github.com/seonghwi-ha">github.com/seonghwi-ha</a></div></footer></body></html>
